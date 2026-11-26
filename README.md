@@ -1,6 +1,6 @@
 # AZify Native Client for Android
 
-A generic native Android client for [AZify Server/Player](https://github.com/azraelpc/azify),
+A generic native Android client in Java for [AZify Server/Player](https://github.com/azraelpc/azify),
 with Android Auto media browsing support, and persistent offline downloads.
 Requires Android 8.0 or later. The interface and documentation are in English.
 No server, account, password or personal library is included in the APK.
@@ -17,6 +17,7 @@ supported, for example:
 - `https://example.com/`
 - `https://example.com:8443/azify/`
 - `http://192.0.2.10:5155/`
+- `http://azify.michaelknight.de/`
 - `http://example.com:5155/apps/music/`
 
 A URL without scheme is also accepted. The app first tries `https://` and then
@@ -111,13 +112,13 @@ Android/Media3 decoders and the media served by Azify.
 
 ## Downloads
 
-Use the download icon beside an album, folder or track to download it. Progress,
+Use the download icon beside an album or folder to download it. Progress,
 queued, paused, failed and downloaded states appear in the track list. Tapping
 the icon lets you start, cancel or remove downloads directly depending on the
 current state. Allow notifications to see background download progress and
 completion alerts.
 
-The foreground download notification now includes the active collection name
+The foreground download notification includes the active collection name
 (album/folder) and progress count, for example:
 `Downloading: Queen - Hits (13/17)`.
 
@@ -139,8 +140,8 @@ the process, sign in before retrying. Android battery restrictions and foregroun
 service time limits can interrupt long-running downloads.
 
 When you download an album/folder, the app keeps it synchronized with the server
-catalog: new tracks added by the admin are queued automatically, and tracks that
-disappear from the server are removed from managed offline downloads for that
+catalog: new tracks added by the AZify server owner are queued automatically, and tracks
+that disappear from the server are removed from managed offline downloads for that
 collection. This sync follows your current download network policy (Wi-Fi only
 or Wi-Fi + mobile data).
 
