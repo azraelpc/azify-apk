@@ -69,6 +69,8 @@ public class CatalogTest {
         assertEquals(1, catalog.startIndex("track:/music/Second/01.mp3"));
         assertEquals(-1, catalog.startIndex("track:missing"));
         assertEquals(-1, catalog.startIndex("folder:First"));
+        assertEquals(2, catalog.tracksUnder(Catalog.SHUFFLE_ALL).size());
+        assertTrue(catalog.children(Catalog.ROOT).contains(catalog.get(Catalog.SHUFFLE_ALL)));
     }
 
     @Test public void searchMatchesAlbumsAndTracksWithoutCaseSensitivity() throws Exception {
@@ -88,7 +90,7 @@ public class CatalogTest {
         Catalog catalog = Catalog.parse("[]", SERVER);
         assertEquals(-1, catalog.startIndex(Catalog.ALL));
         assertTrue(catalog.tracks().isEmpty());
-        assertEquals(4, catalog.children(Catalog.ROOT).size());
+        assertEquals(5, catalog.children(Catalog.ROOT).size());
     }
 
     @Test public void offlineLibraryPreservesFoldersAndRemovesIncompleteAlbums() throws Exception {

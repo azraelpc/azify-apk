@@ -3,6 +3,10 @@ package org.azify.client;
 import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -29,6 +33,7 @@ import androidx.media3.session.LibraryResult;
 import androidx.media3.session.MediaLibraryService;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.SessionCommand;
+import androidx.media3.session.SessionCommands;
 import androidx.media3.session.SessionError;
 import androidx.media3.session.SessionResult;
 
@@ -48,6 +53,7 @@ import java.util.concurrent.Executors;
 @UnstableApi
 public final class PlaybackService extends MediaLibraryService {
     static final SessionCommand RELOAD = new SessionCommand("org.azify.client.RELOAD", Bundle.EMPTY);
+    static final SessionCommand SET_SHUFFLE = new SessionCommand("org.azify.client.SET_SHUFFLE_MODE", Bundle.EMPTY);
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ListeningExecutorService catalogExecutor =
             MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor());
@@ -61,6 +67,8 @@ public final class PlaybackService extends MediaLibraryService {
     private SharedPreferences resume;
     private PendingIntent openApp;
     private volatile boolean shuffleEnabledSnapshot;
+    private ConnectivityManager.NetworkCallback networkCallback;
+
     private final Runnable downloadsChanged = () -> {
         if (session != null) { session.notifyChildrenChanged(Catalog.DOWNLOADS, Integer.MAX_VALUE, null); }
     };
@@ -78,6 +86,7 @@ public final class PlaybackService extends MediaLibraryService {
         AzifyClient client = new AzifyClient();
         downloads = Downloads.get(this);
         repository = new CatalogRepository(settings, client, downloads);
+        registerNetworkCallback();
         resume = getSharedPreferences("playback", MODE_PRIVATE);
         DataSource.Factory sources = new DefaultDataSource.Factory(this, downloads.playbackFactory());
         player = new ExoPlayer.Builder(this)
@@ -140,6 +149,13 @@ public final class PlaybackService extends MediaLibraryService {
     @Override public void onDestroy() {
         main.removeCallbacksAndMessages(null);
         if (downloads != null) { downloads.removeListener(downloadsChanged); }
+        if (networkCallback != null) {
+            ConnectivityManager connectivity = getSystemService(ConnectivityManager.class);
+            if (connectivity != null) {
+                try { connectivity.unregisterNetworkCallback(networkCallback); } catch (RuntimeException ignored) { }
+            }
+            networkCallback = null;
+        }
         savePosition();
         if (session != null) {
             session.release();
@@ -199,7 +215,15 @@ public final class PlaybackService extends MediaLibraryService {
     private <T> ListenableFuture<LibraryResult<T>> library(boolean offline, LibraryWork<T> work) {
         return catalogExecutor.submit(() -> {
             try {
-                return work.run(offline ? downloads.library(false) : repository.get());
+                Catalog catalog;
+                if (offline) {
+                    catalog = downloads.library(true);
+                } else if (!downloads.online()) {
+                    catalog = downloads.library(true);
+                } else {
+                    catalog = repository.get();
+                }
+                return work.run(catalog);
             } catch (AzifyClient.AuthenticationException expired) {
                 Bundle extras = new Bundle();
                 extras.putString("android.media.extras.ERROR_RESOLUTION_ACTION_LABEL", "Open AZify");
@@ -345,6 +369,66 @@ public final class PlaybackService extends MediaLibraryService {
                 ? Catalog.ALL : requested.mediaId;
     }
 
+    private void registerNetworkCallback() {
+        ConnectivityManager connectivity = getSystemService(ConnectivityManager.class);
+        if (connectivity == null) {
+            return;
+        }
+        networkCallback = new ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(Network network) {
+                main.post(() -> {
+                    if (repository != null) { repository.invalidate(); }
+                    notifyLibraryNetworkChanged(true);
+                });
+            }
+
+            @Override public void onLost(Network network) {
+                main.post(() -> {
+                    if (repository != null) { repository.invalidate(); }
+                    notifyLibraryNetworkChanged(false);
+                });
+            }
+
+            @Override public void onCapabilitiesChanged(Network network,
+                    NetworkCapabilities capabilities) {
+                if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                    main.post(() -> notifyLibraryNetworkChanged(false));
+                }
+            }
+        };
+        try {
+            connectivity.registerNetworkCallback(new NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), networkCallback);
+        } catch (RuntimeException unavailable) {
+            networkCallback = null;
+        }
+    }
+
+    private void notifyLibraryNetworkChanged(boolean online) {
+        if (session == null) {
+            return;
+        }
+        if (online) {
+            catalogExecutor.execute(() -> {
+                try { repository.get(); } catch (IOException | RuntimeException ignored) { }
+                main.post(() -> notifyLibraryChildrenChanged());
+            });
+        } else {
+            notifyLibraryChildrenChanged();
+        }
+    }
+
+    private void notifyLibraryChildrenChanged() {
+        if (session == null) {
+            return;
+        }
+        session.notifyChildrenChanged(Catalog.ROOT, 5, null);
+        session.notifyChildrenChanged(Catalog.ALBUMS, Integer.MAX_VALUE, null);
+        session.notifyChildrenChanged(Catalog.FOLDERS, Integer.MAX_VALUE, null);
+        session.notifyChildrenChanged(Catalog.DOWNLOADS, Integer.MAX_VALUE, null);
+        session.clearReplicatedLibraryError();
+    }
+
     private final class LibraryCallback implements MediaLibrarySession.Callback {
         @Override public MediaSession.ConnectionResult onConnect(MediaSession current,
                 MediaSession.ControllerInfo controller) {
@@ -361,10 +445,13 @@ public final class PlaybackService extends MediaLibraryService {
             }
             MediaSession.ConnectionResult.AcceptedResultBuilder result =
                     new MediaSession.ConnectionResult.AcceptedResultBuilder(current);
+            SessionCommands.Builder commands =
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                            .add(SET_SHUFFLE);
             if (controller.getUid() == Process.myUid()) {
-                result.setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
-                        .buildUpon().add(RELOAD).build());
+                commands.add(RELOAD);
             }
+            result.setAvailableSessionCommands(commands.build());
             return result.build();
         }
 
@@ -458,6 +545,11 @@ public final class PlaybackService extends MediaLibraryService {
                 }
                 Catalog catalog = repository.get();
                 if (requested.size() == 1) {
+                    String mediaId = requested.get(0).mediaId;
+                    if (Catalog.SHUFFLE_ALL.equals(mediaId)) {
+                        player.setShuffleModeEnabled(true);
+                        return queue(catalog, Catalog.SHUFFLE_ALL, startPositionMs, true);
+                    }
                     return queue(catalog, resolveId(catalog, requested.get(0)), startPositionMs,
                             shuffleEnabledSnapshot);
                 }
@@ -516,6 +608,14 @@ public final class PlaybackService extends MediaLibraryService {
 
         @Override public ListenableFuture<SessionResult> onCustomCommand(MediaSession current,
                 MediaSession.ControllerInfo controller, SessionCommand command, Bundle args) {
+            if (command.equals(SET_SHUFFLE)) {
+                boolean enabled = args != null && args.containsKey("enabled")
+                        ? args.getBoolean("enabled") : !player.getShuffleModeEnabled();
+                player.setShuffleModeEnabled(enabled);
+                Bundle result = new Bundle();
+                result.putBoolean("enabled", player.getShuffleModeEnabled());
+                return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS, result));
+            }
             if (!command.equals(RELOAD) || controller.getUid() != Process.myUid()) {
                 return Futures.immediateFuture(new SessionResult(SessionError.ERROR_PERMISSION_DENIED));
             }

@@ -190,7 +190,7 @@ public class MediaIntegrationTest {
         assertEquals(LibraryResult.RESULT_SUCCESS, root.resultCode);
         assertNotNull(root.value);
         assertEquals(Catalog.ROOT, root.value.mediaId);
-        assertEquals(4, children(Catalog.ROOT).size());
+        assertEquals(5, children(Catalog.ROOT).size());
         List<MediaItem> albums = children(Catalog.ALBUMS);
         assertFalse(albums.isEmpty());
         assertTrue(Boolean.TRUE.equals(albums.get(0).mediaMetadata.isBrowsable));

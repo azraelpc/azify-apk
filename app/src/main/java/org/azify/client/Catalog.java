@@ -19,6 +19,7 @@ final class Catalog {
     static final String ALBUMS = "albums";
     static final String FOLDERS = "folder:";
     static final String ALL = "all";
+    static final String SHUFFLE_ALL = "shuffle_all";
     static final String DOWNLOADS = "downloads";
     static final String OFFLINE = "offline:";
 
@@ -66,10 +67,12 @@ final class Catalog {
         catalog.add(new Entry(ALBUMS, "Albums", "", Kind.FOLDER, null, null, null));
         catalog.add(new Entry(FOLDERS, "Songs", "", Kind.FOLDER, null, null, null));
         catalog.add(new Entry(ALL, "Play all", "", Kind.ALL, null, null, null));
+        catalog.add(new Entry(SHUFFLE_ALL, "Shuffle all", "", Kind.ALL, null, null, null));
         catalog.add(new Entry(DOWNLOADS, "Downloads", "", Kind.FOLDER, null, null, null));
         catalog.children.get(ROOT).add(catalog.get(ALBUMS));
         catalog.children.get(ROOT).add(catalog.get(FOLDERS));
         catalog.children.get(ROOT).add(catalog.get(ALL));
+        catalog.children.get(ROOT).add(catalog.get(SHUFFLE_ALL));
         catalog.children.get(ROOT).add(catalog.get(DOWNLOADS));
         JSONArray albums = new JSONArray(json);
         for (int albumIndex = 0; albumIndex < albums.length(); albumIndex++) {
@@ -153,7 +156,7 @@ final class Catalog {
         if (id.startsWith(OFFLINE)) {
             id = id.substring(OFFLINE.length());
         }
-        if (id.equals(ALL) || id.equals(DOWNLOADS)) {
+        if (id.equals(ALL) || id.equals(SHUFFLE_ALL) || id.equals(DOWNLOADS)) {
             return tracks();
         }
         Entry entry = get(id);

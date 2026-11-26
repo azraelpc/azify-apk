@@ -161,6 +161,7 @@ public final class MainActivity extends AppCompatActivity {
         super.onCreate(state);
         setContentView(R.layout.activity_main);
         configureCompactLandscape();
+        ((TextView) findViewById(R.id.app_title)).setText("AZify " + appVersionName());
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root), (view, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime());
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
@@ -1585,6 +1586,16 @@ public final class MainActivity extends AppCompatActivity {
                 button.clearAnimation();
             }
             button.setImageTintList(ColorStateList.valueOf(Color.rgb(189, 189, 189)));
+        }
+    }
+
+    private String appVersionName() {
+        try {
+            android.content.pm.PackageInfo info = getPackageManager()
+                    .getPackageInfo(getPackageName(), 0);
+            return info.versionName == null ? "" : info.versionName;
+        } catch (android.content.pm.PackageManager.NameNotFoundException unavailable) {
+            return "0.2.2";
         }
     }
 }

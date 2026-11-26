@@ -154,10 +154,13 @@ copied into a build artifact.
 
 ## Android Auto
 
-The MediaLibraryService exposes Albums, Folders, Play all and Downloads. It
-supports media selection, search, queue, play/pause, previous/next and seek through
-MediaSession. The car decides which controls are visible and may restrict browsing
-or seeking while driving. The website itself is not displayed in the car.
+The MediaLibraryService exposes Albums, Folders, Play all, Shuffle all and Downloads.
+It supports media selection, search, queue, play/pause, previous/next, shuffle and seek
+through MediaSession. The car decides which controls are visible and may restrict browsing
+or seeking while driving. When the phone loses internet connectivity, Android Auto browsing
+falls back to the saved catalog and completed downloads, and artwork is served from a
+persistent local cache. When connectivity returns, the service refreshes and notifies the
+car session automatically. The website itself is not displayed in the car.
 
 For a development APK installed outside Google Play:
 
